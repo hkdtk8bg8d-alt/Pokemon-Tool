@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blaze Black 2 Redux – Gen 1 Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Blaze Black 2 <span class="gen">Redux</span> · Gen 1</h1>
+      <div class="sub">Pokédex #1–151 · Suche auf Deutsch oder Englisch</div>
+    </div>
+    <input id="search" type="search" placeholder="Suche: Name (DE/EN) oder Nummer …" autocomplete="off">
+  </header>
+
+  <div class="layout">
+    <aside id="list"></aside>
+    <main id="detail"><div class="empty">Wähle ein Pokémon aus der Liste.</div></main>
+  </div>
+
+  <footer>
+    Daten: <a href="https://github.com/SmilingZero/BlazeBlack2ReduxWiki" style="color:#7fa8ff">BlazeBlack2ReduxWiki</a>
+    (Redux-Endwerte). Statuswerte zeigen Redux- und Originalwert. Fangraten = Standardwerte (Redux ändert in Gen 1 keine).
+  </footer>
+
+  <div id="tip" class="tip"></div>
+
+  <script src="data/gen1.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
