@@ -1,0 +1,13 @@
+{
+  "name": "BB2 Redux Pokédex",
+  "short_name": "Redux Dex",
+  "description": "Pokémon Blaze Black 2 / Volt White 2 Redux – Pokédex",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1a1a2e",
+  "theme_color": "#cc0000",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

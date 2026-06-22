@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>BB2 Redux Pokédex</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#cc0000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Redux Dex">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root {
+  --bg: #0f0f1a;
+  --surface: #1a1a2e;
+  --surface2: #252540;
+  --border: #333355;
+  --text: #e8e8f0;
+  --text2: #9999bb;
+  --red: #cc0000;
+  --accent: #ff4444;
+  --radius: 12px;
+  --tab-h: 48px;
+  --header-h: 56px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; font-size: 14px; overflow: hidden; }
+
+/* ── TOP BAR ── */
+#topbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: var(--red); padding: env(safe-area-inset-top) 0 0;
+  box-shadow: 0 2px 8px rgba(0,0,0,.4);
+}
+#topbar-inner {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px; height: var(--header-h);
+}
+#topbar h1 { font-size: 16px; font-weight: 700; flex: 1; white-space: nowrap; letter-spacing: .5px; }
+#search {
+  background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3);
+  border-radius: 20px; padding: 6px 14px; color: #fff; font-size: 14px;
+  width: 180px; outline: none; transition: width .2s;
+}
+#search::placeholder { color: rgba(255,255,255,.6); }
+#search:focus { width: 220px; background: rgba(255,255,255,.2); }
+#search::-webkit-search-cancel-button { display: none; }
+
+/* ── FILTERS ── */
+#filters {
+  background: var(--surface); padding: 8px 12px;
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; align-items: center;
+}
+#filters::-webkit-scrollbar { display: none; }
+.filter-group { display: flex; gap: 4px; flex-shrink: 0; }
+.filter-label { color: var(--text2); font-size: 11px; align-self: center; margin-right: 2px; }
+.pill {
+  padding: 4px 10px; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--surface2); color: var(--text2); font-size: 12px; cursor: pointer;
+  transition: all .15s; white-space: nowrap; user-select: none;
+}
+.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.pill:hover { border-color: var(--text2); }
+
+/* ── GRID ── */
+#main {
+  position: fixed; top: calc(var(--header-h) + env(safe-area-inset-top) + 44px);
+  bottom: 0; left: 0; right: 0; overflow-y: auto;
+  padding: 10px 8px calc(env(safe-area-inset-bottom) + 8px);
+}
+#grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+}
+@media (min-width: 480px) { #grid { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 640px) { #grid { grid-template-columns: repeat(5, 1fr); } }
+@media (min-width: 800px) { #grid { grid-template-columns: repeat(6, 1fr); } }
+
+.card {
+  background: var(--surface); border-radius: var(--radius);
+  border: 1px solid var(--border); cursor: pointer; overflow: hidden;
+  transition: transform .1s, box-shadow .1s; padding-bottom: 8px;
+}
+.card:active { transform: scale(.97); }
+.card:hover { box-shadow: 0 4px 16px rgba(0,0,0,.4); border-color: #555577; }
+
+.card-sprite {
+  width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, var(--surface2) 0%, var(--bg) 100%);
+  position: relative;
+}
+.card-sprite img { width: 72%; height: 72%; object-fit: contain; image-rendering: pixelated; }
+.card-sprite .no-sprite { font-size: 28px; opacity: .3; }
+.card-num { font-size: 10px; color: var(--text2); text-align: center; margin-top: 4px; }
+.card-name { font-size: 11px; font-weight: 600; text-align: center; padding: 2px 4px; line-height: 1.2; }
+.card-name-de { font-size: 10px; color: var(--text2); text-align: center; }
+.card-types { display: flex; gap: 3px; justify-content: center; margin-top: 4px; flex-wrap: wrap; padding: 0 4px; }
+
+/* ── TYPE BADGES ── */
+.type-badge {
+  font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 4px;
+  text-transform: uppercase; letter-spacing: .5px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+
+/* ── MODAL ── */
+#overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 200;
+  opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+#overlay.visible { opacity: 1; pointer-events: all; }
+#modal {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 201;
+  background: var(--surface); border-radius: 20px 20px 0 0;
+  max-height: 92vh; display: flex; flex-direction: column;
+  transform: translateY(100%); transition: transform .3s cubic-bezier(.4,0,.2,1);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#modal.visible { transform: translateY(0); }
+#modal-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 10px auto 0; flex-shrink: 0; }
+#modal-header {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px 10px;
+  flex-shrink: 0;
+}
+#modal-sprite {
+  width: 80px; height: 80px; background: var(--surface2); border-radius: 10px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+#modal-sprite img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#modal-info { flex: 1; min-width: 0; }
+#modal-num { font-size: 12px; color: var(--text2); }
+#modal-name { font-size: 22px; font-weight: 700; line-height: 1.1; }
+#modal-name-de { font-size: 14px; color: var(--text2); }
+#modal-types { display: flex; gap: 6px; margin-top: 6px; }
+#modal-types .type-badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; }
+
+/* ── TABS ── */
+#tabs {
+  display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  overflow-x: auto; scrollbar-width: none;
+}
+#tabs::-webkit-scrollbar { display: none; }
+.tab {
+  flex-shrink: 0; padding: 10px 16px; cursor: pointer; font-size: 13px; color: var(--text2);
+  border-bottom: 2px solid transparent; transition: all .15s; white-space: nowrap;
+}
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+/* ── TAB CONTENT ── */
+#modal-body { flex: 1; overflow-y: auto; padding: 14px 16px; }
+
+/* Stats */
+.stats-grid { display: grid; gap: 8px; }
+.stat-row { display: grid; grid-template-columns: 40px 35px 1fr 35px; gap: 8px; align-items: center; }
+.stat-label { font-size: 11px; color: var(--text2); font-weight: 700; }
+.stat-val { font-size: 13px; font-weight: 700; text-align: right; }
+.stat-bar-bg { background: var(--surface2); border-radius: 4px; height: 8px; overflow: hidden; }
+.stat-bar { height: 100%; border-radius: 4px; transition: width .4s ease; }
+.stat-old { font-size: 11px; color: var(--text2); text-align: right; }
+.stat-changed { color: #ffd700; }
+.stat-divider { margin: 10px 0; border: none; border-top: 1px solid var(--border); }
+.stat-total { display: flex; justify-content: space-between; font-size: 12px; color: var(--text2); padding-top: 4px; }
+.stat-total strong { color: var(--text); }
+
+.abilities-section { margin-top: 14px; }
+.section-title { font-size: 12px; color: var(--text2); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+.ability-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ability-pill { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+
+.evolutions-section { margin-top: 14px; }
+.evo-chain { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.evo-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.evo-sprite { width: 56px; height: 56px; background: var(--surface2); border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.evo-sprite img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.evo-name { font-size: 10px; text-align: center; max-width: 64px; }
+.evo-arrow { display: flex; flex-direction: column; align-items: center; color: var(--text2); }
+.evo-method { font-size: 9px; text-align: center; max-width: 60px; line-height: 1.3; }
+
+/* Moves */
+.moves-table { width: 100%; border-collapse: collapse; }
+.moves-table th { font-size: 11px; color: var(--text2); text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.moves-table td { padding: 6px 6px; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 12px; vertical-align: middle; }
+.moves-table tr:last-child td { border-bottom: none; }
+.moves-table .lv { color: var(--text2); font-size: 11px; font-weight: 700; }
+.moves-table .move-name { font-weight: 500; }
+.label-badge { font-size: 9px; padding: 2px 5px; border-radius: 4px; background: var(--surface2); border: 1px solid var(--border); color: var(--text2); margin-left: 4px; }
+
+/* TM/Tutor */
+.tm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tm-item { background: var(--surface2); border-radius: 8px; padding: 8px 10px; }
+.tm-num { font-size: 10px; color: var(--text2); }
+.tm-name { font-size: 12px; font-weight: 600; }
+.tutor-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.tutor-item { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; font-size: 12px; }
+
+/* Locations */
+.location-block { margin-bottom: 14px; }
+.location-name { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+.encounter-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 12px; }
+.encounter-row:last-child { border-bottom: none; }
+.enc-method { color: var(--text2); }
+.enc-lv { color: #7ec8e3; }
+.enc-rate { color: #a0d468; font-weight: 600; }
+.no-locations { color: var(--text2); font-style: italic; text-align: center; padding: 20px; }
+
+/* Catch Rate Calculator */
+.calc-section { display: grid; gap: 12px; }
+.calc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.calc-label { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
+.calc-input {
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-size: 14px; padding: 8px 10px; width: 100%; outline: none;
+}
+.calc-input:focus { border-color: var(--accent); }
+.calc-select {
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); font-size: 13px; padding: 8px 10px; width: 100%;
+  appearance: none; outline: none; cursor: pointer;
+}
+.calc-select:focus { border-color: var(--accent); }
+#calc-result {
+  background: var(--surface2); border-radius: var(--radius); padding: 14px;
+  text-align: center; margin-top: 4px;
+}
+.calc-prob { font-size: 36px; font-weight: 700; line-height: 1; }
+.calc-prob-bar { height: 8px; background: var(--border); border-radius: 4px; margin: 10px 0; overflow: hidden; }
+.calc-prob-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #cc0000, #ffd700, #4caf50); transition: width .4s; }
+.calc-shakes { font-size: 12px; color: var(--text2); }
+.calc-btn {
+  background: var(--red); color: #fff; border: none; border-radius: 10px;
+  padding: 12px; font-size: 14px; font-weight: 700; cursor: pointer; width: 100%;
+}
+.calc-btn:active { opacity: .85; }
+
+/* Empty / Loading */
+#loading, #empty { display: none; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; color: var(--text2); gap: 12px; }
+#loading.show, #empty.show { display: flex; }
+.spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Scrollbar */
+#modal-body::-webkit-scrollbar, #main::-webkit-scrollbar { width: 4px; }
+#modal-body::-webkit-scrollbar-track, #main::-webkit-scrollbar-track { background: transparent; }
+#modal-body::-webkit-scrollbar-thumb, #main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* Offline banner */
+#offline-banner {
+  display: none; position: fixed; bottom: calc(env(safe-area-inset-bottom) + 8px);
+  left: 50%; transform: translateX(-50%); background: #333; color: #fff; font-size: 12px;
+  padding: 8px 16px; border-radius: 20px; z-index: 300; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.5);
+}
+
+/* Install prompt */
+#install-banner {
+  display: none; align-items: center; gap: 10px; padding: 8px 12px;
+  background: #16213e; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+#install-banner.show { display: flex; }
+#install-banner p { flex: 1; font-size: 12px; color: var(--text2); }
+#install-btn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+#install-close { background: none; border: none; color: var(--text2); font-size: 18px; cursor: pointer; padding: 0 4px; }
+
+.redux-badge { font-size: 9px; background: #ffd700; color: #333; border-radius: 3px; padding: 1px 4px; font-weight: 700; margin-left: 4px; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div id="install-banner">
+    <p>Zum Homescreen hinzufügen für Offline-Nutzung</p>
+    <button id="install-btn">Installieren</button>
+    <button id="install-close">×</button>
+  </div>
+  <div id="topbar-inner">
+    <h1>⚡ Redux Dex</h1>
+    <input type="search" id="search" placeholder="Name suchen…" autocomplete="off" autocorrect="off" spellcheck="false">
+  </div>
+</div>
+
+<div id="filters">
+  <span class="filter-label">Gen</span>
+  <div class="filter-group" id="gen-filters">
+    <div class="pill active" data-gen="0">Alle</div>
+    <div class="pill" data-gen="1">I</div>
+    <div class="pill" data-gen="2">II</div>
+    <div class="pill" data-gen="3">III</div>
+    <div class="pill" data-gen="4">IV</div>
+    <div class="pill" data-gen="5">V</div>
+  </div>
+  <span class="filter-label" style="margin-left:8px">Typ</span>
+  <div class="filter-group" id="type-filters"></div>
+</div>
+
+<div id="main">
+  <div id="loading" class="show"><div class="spinner"></div><span>Lade Pokédex…</span></div>
+  <div id="empty"><span style="font-size:40px">🔍</span><span>Kein Pokémon gefunden</span></div>
+  <div id="grid"></div>
+</div>
+
+<div id="overlay"></div>
+<div id="modal">
+  <div id="modal-handle"></div>
+  <div id="modal-header">
+    <div id="modal-sprite"><img id="modal-img" src="" alt="" loading="lazy"></div>
+    <div id="modal-info">
+      <div id="modal-num"></div>
+      <div id="modal-name"></div>
+      <div id="modal-name-de"></div>
+      <div id="modal-types"></div>
+    </div>
+  </div>
+  <div id="tabs">
+    <div class="tab active" data-tab="stats">📊 Stats</div>
+    <div class="tab" data-tab="moves">🗡 Moves</div>
+    <div class="tab" data-tab="tmtutor">💿 TM/Tutor</div>
+    <div class="tab" data-tab="locations">📍 Orte</div>
+    <div class="tab" data-tab="catchrate">🎣 Fangen</div>
+  </div>
+  <div id="modal-body"></div>
+</div>
+
+<div id="offline-banner">📴 Offline – gecachte Daten</div>
+
+<script>
+const TYPE_COLORS = {
+  Normal:'#6D6D4E',Fire:'#9C3100',Water:'#445FBD',Electric:'#A1871F',
+  Grass:'#4E8234',Ice:'#638D8D',Fighting:'#7D1F1A',Poison:'#682A68',
+  Ground:'#927D44',Flying:'#6D5E9C',Psychic:'#A13959',Bug:'#6D7815',
+  Rock:'#786824',Ghost:'#493963',Dragon:'#4924A1',Dark:'#49392F',
+  Steel:'#787887',Fairy:'#9B6470',Shadow:'#333'
+};
+const TYPE_BG = {
+  Normal:'#A8A878',Fire:'#F08030',Water:'#6890F0',Electric:'#F8D030',
+  Grass:'#78C850',Ice:'#98D8D8',Fighting:'#C03028',Poison:'#A040A0',
+  Ground:'#E0C068',Flying:'#A890F0',Psychic:'#F85888',Bug:'#A8B820',
+  Rock:'#B8A038',Ghost:'#705898',Dragon:'#7038F8',Dark:'#705848',
+  Steel:'#B8B8D0',Fairy:'#EE99AC',Shadow:'#555'
+};
+const GEN_RANGES = [[1,151],[152,251],[252,386],[387,493],[494,649]];
+const STAT_COLORS = {hp:'#FF5959',atk:'#F5AC78',def:'#FAE078',spa:'#9DB7F5',spd:'#A7DB8D',spe:'#FA92B2'};
+const STAT_LABELS = {hp:'HP',atk:'Angriff',def:'Verteid.',spa:'Sp.Ang.',spd:'Sp.Vert.',spe:'Init.'};
+const SPRITE_URL = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+const SHOWDOWN_URL = name => `https://play.pokemonshowdown.com/sprites/gen5/${name.toLowerCase().replace(/[^a-z0-9]/g,'')}.png`;
+
+let allPokemon = [], encounters = {}, activeGen = 0, activeType = '', searchQ = '';
+let currentPokemon = null, currentTab = 'stats';
+let deferredInstall = null;
+
+// ── DATA LOADING ──
+async function loadData() {
+  try {
+    const [pokeRes, encRes] = await Promise.all([
+      fetch('./data/pokemon.json'),
+      fetch('./data/encounters.json')
+    ]);
+    allPokemon = await pokeRes.json();
+    encounters = await encRes.json();
+    buildTypeFilters();
+    renderGrid();
+    document.getElementById('loading').classList.remove('show');
+  } catch(e) {
+    document.getElementById('loading').innerHTML = '<span style="color:#ff4444">Fehler beim Laden der Daten</span>';
+    console.error(e);
+  }
+}
+
+// ── FILTERS ──
+function buildTypeFilters() {
+  const types = [...new Set(allPokemon.flatMap(p => p.types))].sort();
+  const container = document.getElementById('type-filters');
+  container.innerHTML = types.map(t =>
+    `<div class="pill" data-type="${t}" style="border-color:${TYPE_BG[t]}55">${t}</div>`
+  ).join('');
+  container.addEventListener('click', e => {
+    const pill = e.target.closest('.pill[data-type]');
+    if (!pill) return;
+    const t = pill.dataset.type;
+    activeType = activeType === t ? '' : t;
+    container.querySelectorAll('.pill').forEach(p => p.classList.toggle('active', p.dataset.type === activeType));
+    renderGrid();
+  });
+}
+
+document.getElementById('gen-filters').addEventListener('click', e => {
+  const pill = e.target.closest('.pill[data-gen]');
+  if (!pill) return;
+  activeGen = +pill.dataset.gen;
+  document.querySelectorAll('#gen-filters .pill').forEach(p => p.classList.toggle('active', +p.dataset.gen === activeGen));
+  renderGrid();
+});
+
+document.getElementById('search').addEventListener('input', e => {
+  searchQ = e.target.value.trim().toLowerCase();
+  renderGrid();
+});
+
+// ── GRID ──
+function renderGrid() {
+  const grid = document.getElementById('grid');
+  const empty = document.getElementById('empty');
+  const q = searchQ;
+  const [gMin, gMax] = activeGen === 0 ? [1,649] : GEN_RANGES[activeGen-1];
+
+  const filtered = allPokemon.filter(p => {
+    if (p.id < gMin || p.id > gMax) return false;
+    if (activeType && !p.types.includes(activeType)) return false;
+    if (q) {
+      const en = p.name.toLowerCase(), de = (p.nameDE||'').toLowerCase();
+      if (!en.includes(q) && !de.includes(q)) return false;
+    }
+    return true;
+  });
+
+  empty.classList.toggle('show', filtered.length === 0);
+  grid.innerHTML = filtered.map(p => cardHTML(p)).join('');
+
+  grid.querySelectorAll('.card').forEach(card => {
+    card.addEventListener('click', () => openModal(+card.dataset.id));
+  });
+}
+
+function cardHTML(p) {
+  const types = p.types.map(t => typeBadge(t)).join('');
+  const de = p.nameDE ? `<div class="card-name-de">${p.nameDE}</div>` : '';
+  return `<div class="card" data-id="${p.id}">
+    <div class="card-sprite">
+      <img src="${SPRITE_URL(p.id)}" loading="lazy" alt="${p.name}" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+      <span class="no-sprite" style="display:none">❓</span>
+    </div>
+    <div class="card-num">#${String(p.id).padStart(3,'0')}</div>
+    <div class="card-name">${p.name}</div>
+    ${de}
+    <div class="card-types">${types}</div>
+  </div>`;
+}
+
+function typeBadge(t) {
+  return `<span class="type-badge" style="background:${TYPE_BG[t]||'#888'}">${t}</span>`;
+}
+
+// ── MODAL ──
+function openModal(id) {
+  const p = allPokemon.find(x => x.id === id);
+  if (!p) return;
+  currentPokemon = p;
+  currentTab = 'stats';
+
+  document.getElementById('modal-img').src = SPRITE_URL(id);
+  document.getElementById('modal-img').onerror = function() { this.src = ''; };
+  document.getElementById('modal-num').textContent = `#${String(id).padStart(3,'0')}`;
+  document.getElementById('modal-name').textContent = p.name;
+  document.getElementById('modal-name-de').textContent = p.nameDE || '';
+  document.getElementById('modal-types').innerHTML = p.types.map(t => typeBadge(t)).join('');
+
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === 'stats'));
+  renderTab('stats');
+
+  document.getElementById('overlay').classList.add('visible');
+  document.getElementById('modal').classList.add('visible');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+  document.getElementById('overlay').classList.remove('visible');
+  document.getElementById('modal').classList.remove('visible');
+  document.body.style.overflow = '';
+  currentPokemon = null;
+}
+
+document.getElementById('overlay').addEventListener('click', closeModal);
+document.getElementById('modal-handle').addEventListener('click', closeModal);
+
+document.getElementById('tabs').addEventListener('click', e => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  currentTab = tab.dataset.tab;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+  renderTab(currentTab);
+});
+
+// ── TAB CONTENT ──
+function renderTab(tab) {
+  const body = document.getElementById('modal-body');
+  const p = currentPokemon;
+  if (!p) return;
+
+  if (tab === 'stats') body.innerHTML = renderStats(p);
+  else if (tab === 'moves') body.innerHTML = renderMoves(p);
+  else if (tab === 'tmtutor') body.innerHTML = renderTmTutor(p);
+  else if (tab === 'locations') body.innerHTML = renderLocations(p);
+  else if (tab === 'catchrate') { body.innerHTML = renderCatchRate(p); setupCatchCalc(p); }
+}
+
+function renderStats(p) {
+  const s = p.stats, v = p.vanillaStats;
+  const statKeys = ['hp','atk','def','spa','spd','spe'];
+  const totalNew = statKeys.reduce((a,k) => a + s[k], 0);
+  const totalOld = v ? statKeys.reduce((a,k) => a + v[k], 0) : totalNew;
+  const statsHTML = statKeys.map(k => {
+    const val = s[k], old = v ? v[k] : val;
+    const changed = val !== old;
+    const pct = Math.round(val / 255 * 100);
+    const oldCol = changed ? `<span class="stat-old">(${old})</span>` : '<span></span>';
+    return `<div class="stat-row">
+      <span class="stat-label">${STAT_LABELS[k]}</span>
+      <span class="stat-val${changed?' stat-changed':''}">${val}</span>
+      <div class="stat-bar-bg"><div class="stat-bar" style="width:${pct}%;background:${STAT_COLORS[k]}"></div></div>
+      ${oldCol}
+    </div>`;
+  }).join('');
+
+  const totalChanged = totalNew !== totalOld;
+  const abilitiesHTML = p.abilities.map(a => `<span class="ability-pill">${a}</span>`).join('');
+  const evosHTML = renderEvoChain(p);
+
+  return `<div class="stats-grid">
+    ${statsHTML}
+    <hr class="stat-divider">
+    <div class="stat-total"><span>Gesamt</span><strong${totalChanged?' class="stat-changed"':''}>${totalNew}${totalChanged?` <span class="stat-old">(${totalOld})</span>`:''}</strong></div>
+  </div>
+  <div class="abilities-section">
+    <div class="section-title">Fähigkeiten</div>
+    <div class="ability-list">${abilitiesHTML}</div>
+  </div>
+  ${evosHTML ? `<div class="evolutions-section"><div class="section-title">Entwicklung</div>${evosHTML}</div>` : ''}`;
+}
+
+function renderEvoChain(p) {
+  if (!p.evolutions || p.evolutions.length === 0) return '';
+  const chain = p.evolutions.map(e => {
+    const toId = allPokemon.find(x => x.name === e.To)?.id;
+    const sprite = toId ? `<img src="${SPRITE_URL(toId)}" onerror="this.style.display='none'" alt="${e.To}">` : '❓';
+    const clickable = toId ? `onclick="openModal(${toId})"` : '';
+    return `<span class="evo-arrow">→<br><span class="evo-method">${e.Method||''}</span></span>
+      <div class="evo-item">
+        <div class="evo-sprite" ${clickable}>${sprite}</div>
+        <div class="evo-name">${e.To}</div>
+      </div>`;
+  }).join('');
+  return `<div class="evo-chain">
+    <div class="evo-item">
+      <div class="evo-sprite"><img src="${SPRITE_URL(p.id)}" alt="${p.name}"></div>
+      <div class="evo-name">${p.name}</div>
+    </div>
+    ${chain}
+  </div>`;
+}
+
+function renderMoves(p) {
+  if (!p.levelMoves || p.levelMoves.length === 0) return '<p style="color:var(--text2);padding:20px;text-align:center">Keine Daten</p>';
+  const rows = p.levelMoves.map(m =>
+    `<tr><td class="lv">${m.Level}</td><td class="move-name">${m.Move}</td></tr>`
+  ).join('');
+  return `<table class="moves-table">
+    <thead><tr><th>Lv</th><th>Move</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+}
+
+function renderTmTutor(p) {
+  const tms = (p.tmMoves || []).map(m =>
+    `<div class="tm-item"><div class="tm-num">${m.Machine}</div><div class="tm-name">${m.Name||m.Move||''}</div></div>`
+  ).join('');
+  const tutors = (p.tutorMoves || []).map(m =>
+    `<span class="tutor-item">${m}</span>`
+  ).join('');
+  return `${tms ? `<div class="section-title" style="margin-bottom:8px">TMs / HMs</div><div class="tm-grid">${tms}</div>` : ''}
+    ${tutors ? `<div class="section-title" style="margin:14px 0 8px">Tutor Moves</div><div class="tutor-list">${tutors}</div>` : ''}
+    ${!tms && !tutors ? '<p style="color:var(--text2);padding:20px;text-align:center">Keine TMs/Tutors</p>' : ''}`;
+}
+
+function renderLocations(p) {
+  const data = encounters[p.name];
+  if (!data || Object.keys(data).length === 0) {
+    return `<div class="no-locations">🗺 ${p.name} ist nicht wild auffindbar</div>`;
+  }
+  return Object.entries(data).map(([loc, methods]) => {
+    const rows = Object.entries(methods).flatMap(([method, entries]) => {
+      if (Array.isArray(entries)) {
+        return entries.map(e =>
+          `<div class="encounter-row"><span class="enc-method">${method}</span><span class="enc-lv">Lv ${e.Level}</span><span class="enc-rate">${e['Spawn Percent']}%</span></div>`
+        );
+      }
+      return Object.entries(entries).flatMap(([subLoc, subEntries]) =>
+        (Array.isArray(subEntries) ? subEntries : []).map(e =>
+          `<div class="encounter-row"><span class="enc-method">${method} – ${subLoc}</span><span class="enc-lv">Lv ${e.Level}</span><span class="enc-rate">${e['Spawn Percent']}%</span></div>`
+        )
+      );
+    }).join('');
+    return `<div class="location-block"><div class="location-name">📍 ${loc}</div>${rows}</div>`;
+  }).join('');
+}
+
+function renderCatchRate(p) {
+  const cr = p.catchRate || 45;
+  return `<div class="calc-section">
+    <div>
+      <div class="calc-label">Fangrate (Redux) <span class="redux-badge">REDUX</span></div>
+      <input type="number" class="calc-input" id="c-rate" value="${cr}" min="1" max="255">
+    </div>
+    <div class="calc-row">
+      <div>
+        <div class="calc-label">Aktuelles Level</div>
+        <input type="number" class="calc-input" id="c-level" value="50" min="1" max="100">
+      </div>
+      <div>
+        <div class="calc-label">HP-Prozent</div>
+        <input type="number" class="calc-input" id="c-hppct" value="100" min="1" max="100">
+      </div>
+    </div>
+    <div class="calc-row">
+      <div>
+        <div class="calc-label">Ball</div>
+        <select class="calc-select" id="c-ball">
+          <option value="1">Pokéball ×1</option>
+          <option value="1.5">Superball ×1,5</option>
+          <option value="2" selected>Hyperball ×2</option>
+          <option value="3.5">Nachtball ×3,5</option>
+          <option value="3">Netzball ×3</option>
+          <option value="5">Sofortball ×5</option>
+          <option value="255">Meisterball</option>
+        </select>
+      </div>
+      <div>
+        <div class="calc-label">Statuseffekt</div>
+        <select class="calc-select" id="c-status">
+          <option value="1">Keiner</option>
+          <option value="2">Schlaf/Eis ×2</option>
+          <option value="1.5">Brand/Gift/Lähmung ×1,5</option>
+        </select>
+      </div>
+    </div>
+    <button class="calc-btn" onclick="calcCatch()">🎯 Berechnen</button>
+    <div id="calc-result">
+      <div class="calc-prob" id="c-prob">–</div>
+      <div class="calc-prob-bar"><div class="calc-prob-fill" id="c-bar" style="width:0%"></div></div>
+      <div class="calc-shakes" id="c-shakes"></div>
+    </div>
+  </div>`;
+}
+
+function setupCatchCalc(p) {
+  ['c-rate','c-level','c-hppct','c-ball','c-status'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', calcCatch);
+    if (el) el.addEventListener('change', calcCatch);
+  });
+  calcCatch();
+}
+
+function calcCatch() {
+  const rate = +document.getElementById('c-rate')?.value || 45;
+  const level = Math.max(1, Math.min(100, +document.getElementById('c-level')?.value || 50));
+  const hpPct = Math.max(1, Math.min(100, +document.getElementById('c-hppct')?.value || 100));
+  const ball = +document.getElementById('c-ball')?.value || 1;
+  const status = +document.getElementById('c-status')?.value || 1;
+  const p = currentPokemon;
+  if (!p) return;
+
+  const baseHP = p.stats.hp;
+  const maxHP = Math.floor(2 * baseHP * level / 100) + level + 10;
+  const currHP = Math.max(1, Math.floor(maxHP * hpPct / 100));
+
+  if (ball >= 255) {
+    document.getElementById('c-prob').textContent = '100 %';
+    document.getElementById('c-bar').style.width = '100%';
+    document.getElementById('c-shakes').textContent = '✅ Meisterball – immer gefangen!';
+    return;
+  }
+
+  const a = Math.floor((3 * maxHP - 2 * currHP) / (3 * maxHP) * rate * ball * status);
+  let prob, shakes;
+  if (a >= 255) {
+    prob = 1.0;
+    shakes = '✅ Garantiert gefangen (a ≥ 255)';
+  } else {
+    const b = Math.floor(65536 / Math.pow(255 / a, 0.375));
+    prob = Math.pow(b / 65536, 4);
+    const pct = (prob * 100).toFixed(1);
+    const onePct = (b / 65536 * 100).toFixed(1);
+    shakes = `Schüttelwert: ${b}/65536 (${onePct}% pro Check) | a=${a}`;
+  }
+
+  const pctStr = (prob * 100).toFixed(prob >= 0.999 ? 0 : prob >= 0.1 ? 1 : 2);
+  document.getElementById('c-prob').textContent = `${pctStr} %`;
+  document.getElementById('c-bar').style.width = `${prob*100}%`;
+  document.getElementById('c-shakes').textContent = shakes;
+  document.getElementById('c-prob').style.color = prob > 0.75 ? '#4caf50' : prob > 0.4 ? '#ffd700' : '#ff5959';
+}
+
+// ── SWIPE TO CLOSE ──
+let touchStartY = 0;
+document.getElementById('modal').addEventListener('touchstart', e => { touchStartY = e.touches[0].clientY; }, {passive:true});
+document.getElementById('modal').addEventListener('touchmove', e => {
+  const delta = e.touches[0].clientY - touchStartY;
+  if (delta > 80) closeModal();
+}, {passive:true});
+
+// ── PWA ──
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(console.error);
+}
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstall = e;
+  document.getElementById('install-banner').classList.add('show');
+});
+document.getElementById('install-btn').addEventListener('click', () => {
+  deferredInstall?.prompt();
+  document.getElementById('install-banner').classList.remove('show');
+});
+document.getElementById('install-close').addEventListener('click', () => {
+  document.getElementById('install-banner').classList.remove('show');
+});
+
+window.addEventListener('offline', () => document.getElementById('offline-banner').style.display = 'block');
+window.addEventListener('online', () => document.getElementById('offline-banner').style.display = 'none');
+
+// ── START ──
+loadData();
+</script>
+</body>
+</html>
